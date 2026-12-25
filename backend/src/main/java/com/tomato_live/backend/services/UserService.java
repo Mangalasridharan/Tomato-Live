@@ -30,6 +30,11 @@ public class UserService {
             throw new IllegalArgumentException("Password is required");
         }
 
+        UserRole assignedRole = role != null ? role : UserRole.CUSTOMER;
+        if (assignedRole == UserRole.ADMIN) {
+            throw new IllegalArgumentException("Public registration is not allowed for ADMIN role");
+        }
+
         String normalizedEmail = email.trim().toLowerCase();
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new IllegalStateException("Email is already registered");
@@ -39,7 +44,7 @@ public class UserService {
                 .name(name.trim())
                 .email(normalizedEmail)
                 .passwordHash(passwordEncoder.encode(password))
-                .role(role != null ? role : UserRole.CUSTOMER)
+                .role(assignedRole)
                 .enabled(true)
                 .build();
 
