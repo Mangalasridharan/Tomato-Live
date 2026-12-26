@@ -1,0 +1,15 @@
+:80 {
+    handle /api/orders/*/track {
+        reverse_proxy backend:8080 {
+            flush_interval -1
+            transport http {
+                read_timeout 35m
+                write_timeout 35m
+            }
+        }
+    }
+
+    handle {
+        reverse_proxy backend:8080
+    }
+}

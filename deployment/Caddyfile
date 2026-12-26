@@ -1,0 +1,22 @@
+{$DOMAIN:tomatolive-backend.duckdns.org} {
+    # Stream SSE tracking responses immediately without buffering
+    handle /api/orders/*/track {
+        reverse_proxy backend:8080 {
+            flush_interval -1
+            transport http {
+                read_timeout 35m
+                write_timeout 35m
+            }
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+        }
+    }
+
+    # Standard API, OpenAPI (/docs, /v3/api-docs), webhooks (raw body & X-Signature preserved)
+    handle {
+        reverse_proxy backend:8080 {
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+        }
+    }
+}

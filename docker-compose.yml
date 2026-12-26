@@ -1,0 +1,216 @@
+name: tomato-live
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      APP_DB_USER: ${DB_USER}
+      APP_DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - tomato_postgres_data:/var/lib/postgresql/data
+      - ./deployment/postgres/init-app-user.sh:/docker-entrypoint-initdb.d/01-init-app-user.sh:ro
+    networks:
+      - tomato_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD}"
+    volumes:
+      - tomato_redis_data:/data
+    networks:
+      - tomato_net
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$${REDIS_PASSWORD}\" redis-cli PING | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VIRTUAL_HOST:-/}
+    volumes:
+      - tomato_rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - tomato_net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      PORT: 8080
+      JAVA_OPTS: ${JAVA_OPTS:--XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom}
+
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_DATABASE: ${REDIS_DATABASE:-0}
+      REDIS_CONNECT_TIMEOUT: ${REDIS_CONNECT_TIMEOUT:-2000ms}
+      REDIS_TIMEOUT: ${REDIS_TIMEOUT:-2000ms}
+
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RABBITMQ_VIRTUAL_HOST: ${RABBITMQ_VIRTUAL_HOST:-/}
+
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
+
+      EVALUATION_ENABLED: ${EVALUATION_ENABLED:-false}
+
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET}
+      PAYMENT_WEBHOOK_TOLERANCE_SECONDS: ${PAYMENT_WEBHOOK_TOLERANCE_SECONDS:-300}
+
+      RIDER_PRESENCE_TTL_SECONDS: ${RIDER_PRESENCE_TTL_SECONDS:-60}
+      SSE_TIMEOUT_MS: ${SSE_TIMEOUT_MS:-1800000}
+      SSE_HEARTBEAT_SECONDS: ${SSE_HEARTBEAT_SECONDS:-15}
+      SSE_PRESENCE_CHECK_SECONDS: ${SSE_PRESENCE_CHECK_SECONDS:-5}
+
+      ETA_RIDER_SPEED_KMPH: ${ETA_RIDER_SPEED_KMPH:-20}
+      ETA_ROAD_DISTANCE_FACTOR: ${ETA_ROAD_DISTANCE_FACTOR:-1.3}
+      ETA_PREPARATION_SECONDS: ${ETA_PREPARATION_SECONDS:-900}
+      ETA_PICKUP_BUFFER_SECONDS: ${ETA_PICKUP_BUFFER_SECONDS:-120}
+
+      DISPATCH_ENABLED: ${DISPATCH_ENABLED:-true}
+      DISPATCH_INITIAL_RADIUS_KM: ${DISPATCH_INITIAL_RADIUS_KM:-3.0}
+      DISPATCH_EXPANDED_RADIUS_KM: ${DISPATCH_EXPANDED_RADIUS_KM:-5.0}
+      DISPATCH_MAX_RADIUS_KM: ${DISPATCH_MAX_RADIUS_KM:-10.0}
+      DISPATCH_OFFER_EXPIRY_SECONDS: ${DISPATCH_OFFER_EXPIRY_SECONDS:-30}
+      DISPATCH_RETRY_BACKOFF_SECONDS: ${DISPATCH_RETRY_BACKOFF_SECONDS:-5}
+      OUTBOX_BATCH_SIZE: ${OUTBOX_BATCH_SIZE:-50}
+      OUTBOX_POLL_MS: ${OUTBOX_POLL_MS:-1000}
+
+      AI_SUPPORT_ENABLED: ${AI_SUPPORT_ENABLED:-true}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      AI_SUPPORT_TIMEOUT_SECONDS: ${AI_SUPPORT_TIMEOUT_SECONDS:-15}
+      AI_SUPPORT_MAX_QUESTION_LENGTH: ${AI_SUPPORT_MAX_QUESTION_LENGTH:-500}
+      AI_SUPPORT_FALLBACK_ENABLED: ${AI_SUPPORT_FALLBACK_ENABLED:-true}
+      AI_RESTAURANT_DELAY_MINUTES: ${AI_RESTAURANT_DELAY_MINUTES:-20}
+      AI_EXPIRED_OFFER_THRESHOLD: ${AI_EXPIRED_OFFER_THRESHOLD:-3}
+      AI_DELIVERY_DELAY_MINUTES: ${AI_DELIVERY_DELAY_MINUTES:-45}
+    networks:
+      - tomato_net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 2560m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:-tomatolive-backend.duckdns.org}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deployment/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tomato_caddy_data:/data
+      - tomato_caddy_config:/config
+    networks:
+      - tomato_net
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  tomato_net:
+    driver: bridge
+
+volumes:
+  tomato_postgres_data:
+  tomato_redis_data:
+  tomato_rabbitmq_data:
+  tomato_caddy_data:
+  tomato_caddy_config:

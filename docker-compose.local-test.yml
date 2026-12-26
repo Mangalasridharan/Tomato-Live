@@ -1,0 +1,10 @@
+# Local HTTP-only override for testing docker-compose.yml without requesting public TLS certificates.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.local-test.yml up -d --build
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:8088:80"
+    volumes: !override
+      - ./deployment/Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - tomato_caddy_data:/data
+      - tomato_caddy_config:/config
