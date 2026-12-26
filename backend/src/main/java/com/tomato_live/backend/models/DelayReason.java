@@ -1,0 +1,17 @@
+package com.tomato_live.backend.models;
+
+public enum DelayReason {
+    PAYMENT_PENDING,
+    PAYMENT_FAILED,
+    AWAITING_RESTAURANT,
+    RESTAURANT_DELAY,
+    WAITING_FOR_RIDER,
+    RIDER_UNAVAILABLE,
+    AWAITING_PICKUP,
+    RIDER_OFFLINE,
+    DELIVERY_DELAY,
+    ON_TIME,
+    DELIVERED,
+    CANCELLED,
+    UNKNOWN
+}
