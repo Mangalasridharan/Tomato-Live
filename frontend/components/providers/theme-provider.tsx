@@ -55,9 +55,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("light");
 
   useEffect(() => {
-    const resolved = getInitialTheme();
-    setThemeState(resolved);
-    applyThemeClass(resolved);
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const resolved = getInitialTheme();
+      setThemeState(resolved);
+      applyThemeClass(resolved);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {

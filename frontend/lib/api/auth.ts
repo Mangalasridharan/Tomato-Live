@@ -28,7 +28,7 @@ export async function registerUser(
       name: payload.name.trim(),
       email: payload.email.trim().toLowerCase(),
       password: payload.password,
-      role: payload.role,
+      ...(payload.role ? { role: payload.role } : {}),
     },
   });
 }

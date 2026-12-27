@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/components/providers/auth-provider";
+import { CartProvider } from "@/components/providers/cart-provider";
+import { LocationProvider } from "@/components/providers/location-provider";
 import {
   THEME_INIT_SCRIPT,
   ThemeProvider,
@@ -44,7 +46,11 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col bg-background text-foreground transition-colors duration-200">
         <ThemeProvider>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <LocationProvider>
+              <CartProvider>{children}</CartProvider>
+            </LocationProvider>
+          </AuthProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -5,12 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
-  Bike,
   Eye,
   EyeOff,
   Loader2,
-  ShoppingBag,
-  Store,
 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -19,34 +16,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import { validateRegisterForm } from "@/lib/auth/validation";
-import { cn } from "@/lib/utils";
-import type { PublicUserRole } from "@/types/auth";
-
-const ROLE_OPTIONS: ReadonlyArray<{
-  value: PublicUserRole;
-  label: string;
-  description: string;
-  icon: typeof ShoppingBag;
-}> = [
-  {
-    value: "CUSTOMER",
-    label: "Customer",
-    description: "Order meals",
-    icon: ShoppingBag,
-  },
-  {
-    value: "RESTAURANT",
-    label: "Restaurant",
-    description: "Manage kitchen",
-    icon: Store,
-  },
-  {
-    value: "RIDER",
-    label: "Rider",
-    description: "Deliver orders",
-    icon: Bike,
-  },
-];
 
 export function RegisterForm() {
   const router = useRouter();
@@ -56,7 +25,6 @@ export function RegisterForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [role, setRole] = useState<PublicUserRole>("CUSTOMER");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -83,7 +51,6 @@ export function RegisterForm() {
       email,
       password,
       confirmPassword,
-      role,
     });
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
@@ -96,7 +63,6 @@ export function RegisterForm() {
         name: name.trim(),
         email: email.trim(),
         password,
-        role,
       });
       const params = new URLSearchParams({
         registered: "true",
@@ -189,54 +155,6 @@ export function RegisterForm() {
               {fieldErrors.email}
             </p>
           )}
-        </div>
-
-        <div className="space-y-2">
-          <Label id="register-role-label">Account type</Label>
-          <div
-            role="radiogroup"
-            aria-labelledby="register-role-label"
-            className="grid grid-cols-3 gap-2.5"
-          >
-            {ROLE_OPTIONS.map((option) => {
-              const Icon = option.icon;
-              const isSelected = role === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  onClick={() => setRole(option.value)}
-                  disabled={isSubmitting}
-                  className={cn(
-                    "flex flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 cursor-pointer",
-                    isSelected
-                      ? "border-primary bg-primary-soft text-primary shadow-[0_0_0_1px_#E53935]"
-                      : "border-border bg-surface text-foreground hover:border-slate-300 dark:hover:border-neutral-700 hover:bg-secondary/60"
-                  )}
-                >
-                  <Icon
-                    className={cn(
-                      "h-4 w-4",
-                      isSelected ? "text-primary" : "text-muted-foreground"
-                    )}
-                  />
-                  <span className="text-xs font-semibold leading-tight">
-                    {option.label}
-                  </span>
-                  <span
-                    className={cn(
-                      "text-[11px] leading-tight",
-                      isSelected ? "text-primary/80" : "text-muted-foreground"
-                    )}
-                  >
-                    {option.description}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         <div className="space-y-1.5">

@@ -20,16 +20,22 @@ export function AuthGuard({ children }: AuthGuardProps) {
     }
   }, [isAuthenticated, isInitializing, router, sessionExpired]);
 
-  if (isInitializing || !isAuthenticated) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6">
-        <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin text-primary" />
-          <span>Verifying your session…</span>
-        </div>
-      </div>
-    );
-  }
+  const showOverlay = isInitializing || !isAuthenticated;
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      {showOverlay && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background px-6"
+          aria-live="polite"
+        >
+          <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            <span>Verifying your session…</span>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }

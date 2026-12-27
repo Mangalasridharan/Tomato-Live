@@ -48,9 +48,26 @@ export function registerUnauthorizedHandler(
   unauthorizedHandler = handler;
 }
 
-function buildUrl(path: string): string {
+export function triggerUnauthorized(): void {
+  clearSession();
+  unauthorizedHandler?.();
+}
+
+export function buildApiUrl(path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   return `${API_BASE_URL}${normalizedPath}`;
+}
+
+export function getValidAuthToken(): string {
+  const token = getStoredToken();
+  if (!token || isTokenExpired(token)) {
+    triggerUnauthorized();
+    throw new ApiError("Your session has expired. Please sign in again.", {
+      status: 401,
+      code: "AUTH_EXPIRED",
+    });
+  }
+  return token;
 }
 
 function isApiResponse<T>(value: unknown): value is ApiResponse<T> {
@@ -63,18 +80,30 @@ function isApiResponse<T>(value: unknown): value is ApiResponse<T> {
   );
 }
 
+function isErrorObject(value: unknown): value is { error: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "error" in value &&
+    typeof (value as { error: unknown }).error === "string" &&
+    (value as { error: string }).error.trim().length > 0
+  );
+}
+
 function defaultStatusMessage(status: number): string {
   switch (status) {
     case 400:
       return "Please check your details and try again.";
     case 401:
-      return "Invalid email or password.";
+      return "Authentication required. Please sign in again.";
     case 403:
       return "Your account does not have permission to complete this action.";
     case 404:
       return "The requested resource was not found.";
     case 409:
-      return "An account with this information already exists.";
+      return "This request conflicts with the current state.";
+    case 503:
+      return "This service is temporarily unavailable. Please try again later.";
     default:
       return status >= 500
         ? "Our server ran into an issue. Please try again shortly."
@@ -82,10 +111,20 @@ function defaultStatusMessage(status: number): string {
   }
 }
 
-export async function apiRequest<T>(
+export function extractErrorMessage(payload: unknown, status: number): string {
+  if (isApiResponse(payload) && payload.message) {
+    return payload.message;
+  }
+  if (isErrorObject(payload)) {
+    return payload.error;
+  }
+  return defaultStatusMessage(status);
+}
+
+async function performFetch(
   path: string,
-  options: RequestOptions = {}
-): Promise<ApiResponse<T>> {
+  options: RequestOptions
+): Promise<{ response: Response; payload: unknown }> {
   const {
     body,
     auth = false,
@@ -103,15 +142,7 @@ export async function apiRequest<T>(
   }
 
   if (auth) {
-    const token = getStoredToken();
-    if (!token || isTokenExpired(token)) {
-      clearSession();
-      unauthorizedHandler?.();
-      throw new ApiError("Your session has expired. Please sign in again.", {
-        status: 401,
-        code: "AUTH_EXPIRED",
-      });
-    }
+    const token = getValidAuthToken();
     headers.set("Authorization", `Bearer ${token}`);
   }
 
@@ -120,7 +151,7 @@ export async function apiRequest<T>(
 
   let response: Response;
   try {
-    response = await fetch(buildUrl(path), {
+    response = await fetch(buildApiUrl(path), {
       ...rest,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -162,29 +193,38 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     if (response.status === 401 && auth) {
-      clearSession();
-      unauthorizedHandler?.();
+      triggerUnauthorized();
     }
 
-    const message =
-      isApiResponse(payload) && payload.message
-        ? payload.message
-        : defaultStatusMessage(response.status);
-
-    throw new ApiError(message, {
+    throw new ApiError(extractErrorMessage(payload, response.status), {
       status: response.status,
       code: response.status === 401 && auth ? "AUTH_EXPIRED" : "HTTP",
       details: isApiResponse(payload) ? payload.data : payload,
     });
   }
 
+  return { response, payload };
+}
+
+/**
+ * For endpoints wrapped in ApiResponse<T> (users, restaurants, menu).
+ */
+export async function apiRequest<T>(
+  path: string,
+  options: RequestOptions = {}
+): Promise<ApiResponse<T>> {
+  const { response, payload } = await performFetch(path, options);
+
   if (isApiResponse<T>(payload)) {
     if (!payload.success) {
-      throw new ApiError(payload.message || defaultStatusMessage(response.status), {
-        status: response.status,
-        code: "HTTP",
-        details: payload.data,
-      });
+      throw new ApiError(
+        payload.message || defaultStatusMessage(response.status),
+        {
+          status: response.status,
+          code: "HTTP",
+          details: payload.data,
+        }
+      );
     }
     return payload;
   }
@@ -194,6 +234,26 @@ export async function apiRequest<T>(
     code: "HTTP",
     details: payload,
   });
+}
+
+/**
+ * For endpoints returning root-level DTOs directly (orders, support).
+ */
+export async function apiRequestRoot<T>(
+  path: string,
+  options: RequestOptions = {}
+): Promise<T> {
+  const { response, payload } = await performFetch(path, options);
+
+  if (payload === null || typeof payload !== "object") {
+    throw new ApiError("Unexpected response format from the server.", {
+      status: response.status,
+      code: "HTTP",
+      details: payload,
+    });
+  }
+
+  return payload as T;
 }
 
 export function getApiBaseUrl(): string {

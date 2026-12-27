@@ -38,12 +38,6 @@ export function LoginForm() {
     }
   }, [isAuthenticated, isInitializing, router]);
 
-  useEffect(() => {
-    if (registeredEmail) {
-      setEmail(registeredEmail);
-    }
-  }, [registeredEmail]);
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitError(null);

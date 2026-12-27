@@ -1,13 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowRight,
   BadgeCheck,
   CalendarClock,
   LogOut,
   Mail,
   ShieldCheck,
+  Store,
   UserRound,
+  UtensilsCrossed,
 } from "lucide-react";
 import { TomatoLogo } from "@/components/brand/tomato-logo";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -81,6 +85,60 @@ export function AccountOverview() {
               be available here in a future update.
             </p>
           </div>
+
+          <Card>
+            <CardHeader className="border-b border-border/80 pb-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <CardTitle>Workspaces</CardTitle>
+                  <CardDescription>
+                    Jump directly to customer ordering or restaurant operations.
+                  </CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="grid gap-3 pt-5 sm:grid-cols-2">
+              <Link
+                href="/customer"
+                className="group flex items-center justify-between rounded-xl border border-border bg-background p-4 transition-colors hover:border-primary/50"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                    <UtensilsCrossed className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">
+                      Customer Ordering
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Browse menus & place orders
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+              </Link>
+
+              <Link
+                href="/restaurant"
+                className="group flex items-center justify-between rounded-xl border border-border bg-background p-4 transition-colors hover:border-primary/50"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary text-foreground">
+                    <Store className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">
+                      Restaurant Dashboard
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Manage orders & view menu
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+              </Link>
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader className="border-b border-border/80 pb-5">

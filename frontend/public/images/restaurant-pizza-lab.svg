@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#231917"/>
+  <rect x="0" y="0" width="800" height="450" fill="url(#warm)" opacity="0.9"/>
+  <defs>
+    <radialGradient id="warm" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#3E2723"/>
+      <stop offset="100%" stop-color="#1A1210"/>
+    </radialGradient>
+  </defs>
+  <!-- Wooden board -->
+  <ellipse cx="400" cy="245" rx="220" ry="150" fill="#4E342E" opacity="0.45"/>
+  <!-- Pizza crust -->
+  <circle cx="400" cy="225" r="142" fill="#D49A5A"/>
+  <circle cx="400" cy="225" r="128" fill="#E5B16D"/>
+  <!-- Tomato sauce -->
+  <circle cx="400" cy="225" r="114" fill="#C62828"/>
+  <!-- Mozzarella melts -->
+  <circle cx="355" cy="185" r="24" fill="#FFF8E7"/>
+  <circle cx="442" cy="180" r="22" fill="#FFF8E7"/>
+  <circle cx="348" cy="255" r="20" fill="#FFF8E7"/>
+  <circle cx="430" cy="260" r="25" fill="#FFF8E7"/>
+  <circle cx="400" cy="222" r="21" fill="#FFF8E7"/>
+  <circle cx="468" cy="225" r="15" fill="#FFF8E7"/>
+  <circle cx="328" cy="218" r="16" fill="#FFF8E7"/>
+  <!-- Basil leaves -->
+  <ellipse cx="385" cy="168" rx="14" ry="7" transform="rotate(-25 385 168)" fill="#2E7D32"/>
+  <ellipse cx="442" cy="220" rx="15" ry="7" transform="rotate(20 442 220)" fill="#388E3C"/>
+  <ellipse cx="378" cy="268" rx="14" ry="7" transform="rotate(-10 378 268)" fill="#2E7D32"/>
+  <ellipse cx="348" cy="210" rx="12" ry="6" transform="rotate(42 348 210)" fill="#43A047"/>
+  <!-- Garlic bread accent -->
+  <rect x="556" y="255" width="126" height="46" rx="14" transform="rotate(-14 556 255)" fill="#DDA864"/>
+  <rect x="564" y="263" width="110" height="30" rx="10" transform="rotate(-14 564 263)" fill="#F3D5A5"/>
+  <circle cx="595" cy="272" r="3" fill="#2E7D32"/>
+  <circle cx="622" cy="264" r="3" fill="#2E7D32"/>
+  <circle cx="646" cy="259" r="3" fill="#2E7D32"/>
+</svg>

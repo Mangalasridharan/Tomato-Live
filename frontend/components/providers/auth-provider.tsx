@@ -68,43 +68,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const scheduleExpiryCheck = useCallback(
     (token: string) => {
-      clearExpiryTimer();
-      const expiryMs = getTokenExpiryMs(token);
-      if (!expiryMs) {
-        logout({ expired: true });
-        return;
-      }
-      const remainingMs = expiryMs - Date.now();
-      if (remainingMs <= 0) {
-        logout({ expired: true });
-        return;
-      }
-      // Cap setTimeout delay to 2^31 - 1 ms (~24.8 days) to avoid overflow
-      const safeDelay = Math.min(remainingMs, 2_147_483_647);
-      expiryTimerRef.current = setTimeout(() => {
-        if (isTokenExpired(token)) {
+      function schedule(currentToken: string) {
+        clearExpiryTimer();
+        const expiryMs = getTokenExpiryMs(currentToken);
+        if (!expiryMs) {
           logout({ expired: true });
-        } else {
-          scheduleExpiryCheck(token);
+          return;
         }
-      }, safeDelay);
+        const remainingMs = expiryMs - Date.now();
+        if (remainingMs <= 0) {
+          logout({ expired: true });
+          return;
+        }
+        // Cap setTimeout delay to 2^31 - 1 ms (~24.8 days) to avoid overflow
+        const safeDelay = Math.min(remainingMs, 2_147_483_647);
+        expiryTimerRef.current = setTimeout(() => {
+          if (isTokenExpired(currentToken)) {
+            logout({ expired: true });
+          } else {
+            schedule(currentToken);
+          }
+        }, safeDelay);
+      }
+
+      schedule(token);
     },
     [clearExpiryTimer, logout]
   );
 
   useEffect(() => {
-    const { session: stored, expired } = getStoredSession();
-    if (stored) {
-      setSession(stored);
-      setSessionExpired(false);
-      scheduleExpiryCheck(stored.token);
-    } else if (expired) {
-      setSessionExpired(true);
-    }
-    setIsInitializing(false);
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const { session: stored, expired } = getStoredSession();
+      if (stored) {
+        setSession(stored);
+        setSessionExpired(false);
+        scheduleExpiryCheck(stored.token);
+      } else if (expired) {
+        setSessionExpired(true);
+      }
+      setIsInitializing(false);
+    });
 
     registerUnauthorizedHandler(() => logout({ expired: true }));
     return () => {
+      active = false;
       clearExpiryTimer();
       registerUnauthorizedHandler(null);
     };
@@ -161,7 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const tokenExpiryMs = useMemo(
     () => (session?.token ? getTokenExpiryMs(session.token) : null),
-    [session?.token]
+    [session]
   );
 
   const value = useMemo<AuthContextValue>(

@@ -1,10 +1,6 @@
-import type { PublicUserRole } from "@/types/auth";
-
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export interface FieldErrors<T extends string> {
-  [key: string]: string | undefined;
-}
+export type FieldErrors<T extends string = string> = Partial<Record<T, string>>;
 
 export interface LoginFormValues {
   email: string;
@@ -16,7 +12,6 @@ export interface RegisterFormValues {
   email: string;
   password: string;
   confirmPassword: string;
-  role: PublicUserRole;
 }
 
 export function validateLoginForm(

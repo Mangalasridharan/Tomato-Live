@@ -61,7 +61,7 @@ export interface RegisterRequest {
   name: string;
   email: string;
   password: string;
-  role: PublicUserRole;
+  role?: PublicUserRole;
 }
 
 /**
