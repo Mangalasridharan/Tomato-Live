@@ -71,7 +71,7 @@ public class OrderSupportDataService {
             liveLocationAvailable = Boolean.TRUE.equals(riderOnline) && riderLat != null && riderLng != null;
         }
 
-        EtaResult eta = etaService.calculateEta(
+        EtaResult rawEta = etaService.calculateEta(
                 snapshot.orderStatus(),
                 snapshot.updatedAt(),
                 snapshot.restaurantLat(),
@@ -82,6 +82,14 @@ public class OrderSupportDataService {
                 riderLng,
                 Boolean.TRUE.equals(riderOnline),
                 now
+        );
+
+        EtaResult eta = resolveSupportEta(
+                snapshot.orderStatus(),
+                snapshot.paymentStatus(),
+                snapshot.assignedRiderId() != null,
+                liveLocationAvailable,
+                rawEta
         );
 
         DelayReason delayReason = delayClassificationService.classify(
@@ -151,6 +159,30 @@ public class OrderSupportDataService {
                 expiredOffers,
                 pendingOffer
         );
+    }
+
+    private EtaResult resolveSupportEta(
+            OrderStatus status,
+            com.tomato_live.backend.models.PaymentStatus paymentStatus,
+            boolean riderAssigned,
+            boolean liveLocationAvailable,
+            EtaResult rawEta
+    ) {
+        if (status == null || rawEta == null) {
+            return EtaResult.unavailable();
+        }
+        return switch (status) {
+            case PLACED, CANCELLED -> EtaResult.unavailable();
+            case DELIVERED -> rawEta;
+            case ACCEPTED -> paymentStatus == com.tomato_live.backend.models.PaymentStatus.PAID
+                    && rawEta.etaSeconds() != null && rawEta.etaSeconds() > 0
+                    ? rawEta
+                    : EtaResult.unavailable();
+            case READY, PICKED_UP -> riderAssigned && liveLocationAvailable
+                    && rawEta.etaSeconds() != null && rawEta.etaSeconds() > 0
+                    ? rawEta
+                    : EtaResult.unavailable();
+        };
     }
 
     private RedisRiderState readRiderStateSafely(UUID riderId) {

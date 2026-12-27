@@ -36,7 +36,7 @@ Edit `.env` (`nano .env`) and set:
 - `DB_PASSWORD`, `REDIS_PASSWORD`, `RABBITMQ_PASSWORD`, `JWT_SECRET`
 - `PAYMENT_WEBHOOK_SECRET` (evaluator-provided secret)
 - `EVALUATION_ENABLED=true` *(for competition evaluation deployment; keep `false` for ordinary production)*
-- `OPENAI_API_KEY` (optional; deterministic fallback runs if blank and `AI_SUPPORT_FALLBACK_ENABLED=true`)
+- `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash-lite` *(optional; Google Gemini free tier intended for synthetic competition data; deterministic fallback runs if blank and `AI_SUPPORT_FALLBACK_ENABLED=true`)*
 
 ## 3. Build & Start the Stack
 ```bash

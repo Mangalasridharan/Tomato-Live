@@ -73,20 +73,48 @@ public class SupportFallbackService {
     }
 
     private String renderDeliveryEstimateAnswer(OrderSupportContext ctx) {
-        if (ctx.orderStatus() == OrderStatus.DELIVERED) {
-            return "Your order has been delivered.";
-        }
-        if (ctx.orderStatus() == OrderStatus.CANCELLED) {
-            return "Your order has been cancelled, so there is no delivery estimate.";
-        }
-        if (Boolean.FALSE.equals(ctx.riderOnline()) && ctx.riderAssigned()) {
-            return "Your rider's live location is temporarily unavailable, so we cannot provide a reliable live arrival estimate right now.";
-        }
+        return switch (ctx.orderStatus()) {
+            case DELIVERED -> "Your order has been delivered.";
+            case CANCELLED -> "Your order has been cancelled, so there is no delivery estimate.";
+            case PLACED -> {
+                if (ctx.paymentStatus() == PaymentStatus.FAILED) {
+                    yield "Payment for your order failed. The restaurant cannot accept the order until payment succeeds, so there is no delivery estimate.";
+                }
+                if (ctx.paymentStatus() != PaymentStatus.PAID) {
+                    yield "Your order has been placed and is awaiting payment confirmation. The restaurant cannot accept the order until payment is confirmed, so a delivery estimate is not yet available.";
+                }
+                yield "Your order has been paid and is waiting for the restaurant to accept it. A reliable delivery estimate is not available yet.";
+            }
+            case ACCEPTED -> "The restaurant has accepted your order and is preparing your food."
+                    + formatDeliveryEstimateSuffix(ctx);
+            case READY -> {
+                if (!ctx.riderAssigned()) {
+                    if (ctx.delayReason() == DelayReason.RIDER_UNAVAILABLE) {
+                        yield "Your food is ready, but previous rider offers expired without acceptance. We are continuing to search for an available rider, so a reliable delivery estimate is not available yet.";
+                    }
+                    yield "Your food is ready and we are currently searching for an available rider near the restaurant. A reliable delivery estimate is not available yet.";
+                }
+                if (Boolean.FALSE.equals(ctx.riderOnline())) {
+                    yield "A rider has been assigned to your order. Pickup is pending, but the rider's live location is temporarily unavailable, so we cannot provide a reliable live arrival estimate right now.";
+                }
+                yield "A rider has been assigned to your order. Pickup is pending." + formatDeliveryEstimateSuffix(ctx);
+            }
+            case PICKED_UP -> {
+                if (Boolean.FALSE.equals(ctx.riderOnline())) {
+                    yield "Your rider has picked up your order and delivery is underway, but live location is temporarily unavailable, so we cannot provide a reliable live arrival estimate right now.";
+                }
+                yield "Your rider has picked up your order and delivery is underway."
+                        + formatDeliveryEstimateSuffix(ctx);
+            }
+        };
+    }
+
+    private String formatDeliveryEstimateSuffix(OrderSupportContext ctx) {
         if (ctx.etaSeconds() == null || ctx.etaSeconds() <= 0) {
-            return "A reliable delivery time estimate is not available yet.";
+            return " A reliable delivery time estimate is not available yet.";
         }
         long minutes = Math.max(1L, Math.round(ctx.etaSeconds() / 60.0));
-        return "Estimated delivery time is approximately " + minutes
+        return " Estimated delivery time is approximately " + minutes
                 + (minutes == 1 ? " minute." : " minutes.") + " This is an estimate, not a guarantee.";
     }
 

@@ -99,7 +99,7 @@ public class OrderSupportTools {
     public DeliveryEstimateResult getDeliveryEstimate() {
         recordInvocation("getDeliveryEstimate");
         return new DeliveryEstimateResult(
-                context.etaSeconds() != null,
+                context.etaSeconds() != null && context.etaSeconds() > 0,
                 context.etaSeconds(),
                 context.estimatedDeliveryAt(),
                 context.riderOnline(),

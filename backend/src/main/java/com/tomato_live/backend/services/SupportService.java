@@ -20,6 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
@@ -36,14 +37,31 @@ public class SupportService {
     private static final String SYSTEM_PROMPT = """
             You are Tomato Live's order-support intent classifier.
             Call the single most relevant registered read-only tool for the customer's question:
+
             - ORDER_STATUS -> call getOrderStatus
-            - PAYMENT_STATUS -> call getPaymentStatus
-            - RIDER_ASSIGNMENT -> call getDispatchStatus
+              Use for general status or whereabouts questions, including:
+              "Where is my order?", "Where is my food?", "What is happening with my order?",
+              "What is my order status?", "Track my order.", "Has my food been picked up?"
             - DELIVERY_ESTIMATE -> call getDeliveryEstimate
+              Use ONLY when the customer specifically asks for arrival time or ETA, including:
+              "When will my order arrive?", "How much longer will delivery take?",
+              "What is my ETA?", "What time will my food arrive?"
             - DELAY_REASON -> call getDelayReason
+              Use when asking why the order is delayed or taking long, including:
+              "Why is my order delayed?", "Why is my food late?", "Why is it taking so long?"
+            - PAYMENT_STATUS -> call getPaymentStatus
+              Use for payment questions, including:
+              "Did my payment succeed?", "Has payment been received?"
+            - RIDER_ASSIGNMENT -> call getDispatchStatus
+              Use for rider assignment questions, including:
+              "Has my rider been assigned?", "Is anyone picking up my order?"
             - CANCELLATION_STATUS -> call getOrderStatus
             - GENERAL_ORDER_HELP -> call getOrderStatus
             - UNSUPPORTED -> do not call tools; only use if unrelated to the order.
+
+            General whereabouts questions require current lifecycle status and the getOrderStatus tool.
+            When a question is ambiguous between order whereabouts and ETA, ALWAYS prioritize
+            ORDER_STATUS over DELIVERY_ESTIMATE.
 
             Respond ONLY with valid JSON in this exact schema (no prose, no markdown fences):
             {"intent":"<ONE_OF_THE_INTENTS_ABOVE>"}
@@ -86,7 +104,7 @@ public class SupportService {
             ObjectMapper objectMapper,
             ObjectProvider<ChatClient.Builder> chatClientBuilderProvider,
             @Value("${app.ai.support.enabled:true}") boolean aiEnabled,
-            @Value("${spring.ai.openai.api-key:}") String apiKey,
+            @Value("${spring.ai.google.genai.api-key:}") String apiKey,
             @Value("${app.ai.support.fallback-enabled:true}") boolean fallbackEnabled,
             @Value("${app.ai.support.max-question-length:500}") int maxQuestionLength,
             @Value("${app.ai.support.timeout-seconds:15}") long timeoutSeconds
@@ -101,10 +119,12 @@ public class SupportService {
         this.maxQuestionLength = maxQuestionLength;
         this.timeoutSeconds = timeoutSeconds;
 
-        ChatClient.Builder builder = chatClientBuilderProvider.getIfAvailable();
-        this.chatClient = (aiEnabled && hasApiKey && builder != null)
-                ? builder.build()
-                : null;
+        if (aiEnabled && hasApiKey) {
+            ChatClient.Builder builder = chatClientBuilderProvider.getIfAvailable();
+            this.chatClient = builder != null ? builder.build() : null;
+        } else {
+            this.chatClient = null;
+        }
     }
 
     public SupportResponse ask(SupportRequest request, User currentUser) {
@@ -167,10 +187,42 @@ public class SupportService {
         } catch (RejectedExecutionException ex) {
             long latencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
             return handleFallbackOrFail(requestId, question, context, "ai_executor_saturated", latencyMs);
+        } catch (ExecutionException ex) {
+            long latencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+            return handleFallbackOrFail(requestId, question, context, classifyProviderFailure(ex.getCause()), latencyMs);
         } catch (Exception ex) {
             long latencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-            return handleFallbackOrFail(requestId, question, context, ex.getClass().getSimpleName(), latencyMs);
+            return handleFallbackOrFail(requestId, question, context, classifyProviderFailure(ex), latencyMs);
         }
+    }
+
+    private String classifyProviderFailure(Throwable error) {
+        if (error == null) {
+            return "provider_unavailable";
+        }
+        Throwable root = error;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String className = root.getClass().getSimpleName();
+        String message = root.getMessage() != null ? root.getMessage().toLowerCase() : "";
+
+        if (root instanceof TimeoutException || message.contains("timed out") || message.contains("timeout")) {
+            return "provider_timeout";
+        }
+        if (message.contains("429") || message.contains("rate limit") || message.contains("too many requests")) {
+            return "provider_rate_limited";
+        }
+        if (message.contains("quota") || message.contains("resource_exhausted") || message.contains("insufficient_quota")) {
+            return "provider_quota_exhausted";
+        }
+        if (message.contains("401") || message.contains("403") || message.contains("api key") || message.contains("unauthorized") || message.contains("unauthenticated")) {
+            return "provider_authentication_failed";
+        }
+        if (message.contains("503") || message.contains("502") || message.contains("500") || message.contains("unavailable")) {
+            return "provider_unavailable";
+        }
+        return "provider_error_" + className;
     }
 
     @PreDestroy

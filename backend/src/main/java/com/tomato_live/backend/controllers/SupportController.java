@@ -38,7 +38,7 @@ public class SupportController {
 
     @Operation(
             summary = "Ask AI customer support about an owned order",
-            description = "Owning CUSTOMER only. Uses Spring AI tool calling with constrained `SupportIntent` output and deterministic server-side factual rendering. Falls back deterministically (`aiGenerated: false`) if OpenAI fails or tools are skipped."
+            description = "Owning CUSTOMER only. Uses Spring AI Google Gemini tool calling with constrained `SupportIntent` output and deterministic server-side factual rendering. Falls back deterministically (`aiGenerated: false`) if Gemini fails or tools are skipped."
     )
     @ApiResponse(responseCode = "200", description = "Grounded support answer returned",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = SupportResponse.class)))
