@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,11 +52,40 @@ public interface DispatchOfferRepository extends JpaRepository<DispatchOffer, UU
             @Param("now") Instant now
     );
 
+    @Query("""
+            SELECT d.rider.id AS riderId, COUNT(d) AS pendingCount
+            FROM DispatchOffer d
+            WHERE d.rider.id IN :riderIds
+              AND d.status = com.tomato_live.backend.models.OfferStatus.PENDING
+              AND d.expiresAt > :now
+            GROUP BY d.rider.id
+            """)
+    List<RiderPendingOfferCount> countUnexpiredPendingOffersByRiderIds(
+            @Param("riderIds") Collection<UUID> riderIds,
+            @Param("now") Instant now
+    );
+
+    @Query("""
+            SELECT COUNT(d) FROM DispatchOffer d
+            WHERE d.rider.id = :riderId
+              AND d.status = com.tomato_live.backend.models.OfferStatus.PENDING
+              AND d.expiresAt > :now
+            """)
+    long countUnexpiredPendingOffersForRider(
+            @Param("riderId") UUID riderId,
+            @Param("now") Instant now
+    );
+
     @Query("SELECT d.rider.id AS riderId, d.order.id AS orderId FROM DispatchOffer d WHERE d.id = :id")
     Optional<OfferOwnershipProjection> findOwnershipById(@Param("id") UUID id);
 
     interface OfferOwnershipProjection {
         UUID getRiderId();
         UUID getOrderId();
+    }
+
+    interface RiderPendingOfferCount {
+        UUID getRiderId();
+        long getPendingCount();
     }
 }

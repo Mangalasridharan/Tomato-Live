@@ -64,9 +64,16 @@ public class RabbitMQConfig {
     }
 
     @Bean
-    public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(ConnectionFactory connectionFactory) {
+    public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
+            ConnectionFactory connectionFactory,
+            @Value("${app.dispatch.prefetch:5}") int prefetch
+    ) {
+        if (prefetch <= 0) {
+            throw new IllegalArgumentException("app.dispatch.prefetch must be positive");
+        }
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
         factory.setConnectionFactory(connectionFactory);
+        factory.setPrefetchCount(prefetch);
         // Prevent infinite immediate requeue loops; send failed messages to DLQ after bounded retries
         factory.setDefaultRequeueRejected(false);
         factory.setAdviceChain(

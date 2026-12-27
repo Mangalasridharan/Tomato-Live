@@ -239,7 +239,7 @@ public class OrderService {
         if (order.getAssignedRider() == null) {
             throw new InvalidTransitionException("No rider is assigned to this order");
         }
-        if (!order.getAssignedRider().getUser().getId().equals(currentUser.getId())) {
+        if (!isAssignedRiderOwner(order, currentUser.getId())) {
             throw new ForbiddenException("Only the assigned rider can mark this order PICKED_UP");
         }
         order.setStatus(OrderStatus.PICKED_UP);
@@ -256,11 +256,20 @@ public class OrderService {
         if (order.getAssignedRider() == null) {
             throw new InvalidTransitionException("No rider is assigned to this order");
         }
-        if (!order.getAssignedRider().getUser().getId().equals(currentUser.getId())) {
+
+        // Consistent Order -> Rider lock order: acquire Rider lock ONCE before reading mutable
+        // Rider state, then verify ownership and release capacity on that locked entity.
+        UUID riderId = order.getAssignedRider().getId();
+        Rider rider = riderRepository.findByIdForUpdate(riderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Assigned rider not found"));
+        if (!rider.getUser().getId().equals(currentUser.getId())) {
             throw new ForbiddenException("Only the assigned rider can mark this order DELIVERED");
         }
 
-        releaseAssignedRiderCapacity(order);
+        if (rider.getActiveOrders() > 0) {
+            rider.setActiveOrders(rider.getActiveOrders() - 1);
+            riderRepository.save(rider);
+        }
         order.setStatus(OrderStatus.DELIVERED);
         order.setDeliveredAt(now);
     }
@@ -419,6 +428,17 @@ public class OrderService {
         });
     }
 
+    private boolean isAssignedRiderOwner(Order order, UUID userId) {
+        if (order.getAssignedRider() == null) {
+            return false;
+        }
+        // Scalar projection avoids loading a mutable Rider entity into Hibernate's L1 cache
+        // before acquiring findByIdForUpdate(riderId), preventing stale optimistic-lock versions.
+        return riderRepository.findOwnerUserIdById(order.getAssignedRider().getId())
+                .map(userId::equals)
+                .orElse(false);
+    }
+
     private boolean canAccessOrder(Order order, User currentUser) {
         UserRole role = currentUser.getRole();
         UUID userId = currentUser.getId();
@@ -427,8 +447,7 @@ public class OrderService {
             case ADMIN -> true;
             case CUSTOMER -> order.getCustomer().getId().equals(userId);
             case RESTAURANT -> order.getRestaurant().getUser().getId().equals(userId);
-            case RIDER -> order.getAssignedRider() != null
-                    && order.getAssignedRider().getUser().getId().equals(userId);
+            case RIDER -> isAssignedRiderOwner(order, userId);
         };
     }
 

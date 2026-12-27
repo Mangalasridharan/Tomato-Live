@@ -177,6 +177,7 @@ class OrderLifecycleTest {
         Order order = orderInStatus(OrderStatus.READY, PaymentStatus.PAID, rider);
         when(orderRepository.findByIdForUpdate(order.getId())).thenReturn(Optional.of(order));
         when(riderRepository.findByIdForUpdate(rider.getId())).thenReturn(Optional.of(rider));
+        when(riderRepository.findOwnerUserIdById(rider.getId())).thenReturn(Optional.of(riderUser.getId()));
 
         OrderResponse pickedUp = orderService.updateOrderStatus(
                 order.getId(), new UpdateOrderStatusRequest(OrderStatus.PICKED_UP), riderUser);

@@ -2,6 +2,8 @@ package com.tomato_live.backend.services;
 
 import com.tomato_live.backend.dto.NearbyRiderResponse;
 import com.tomato_live.backend.models.Rider;
+import com.tomato_live.backend.repositories.DispatchOfferRepository;
+import com.tomato_live.backend.repositories.DispatchOfferRepository.RiderPendingOfferCount;
 import com.tomato_live.backend.repositories.RiderRepository;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.GeoResult;
@@ -49,13 +51,16 @@ public class RiderSearchService {
 
     private final StringRedisTemplate stringRedisTemplate;
     private final RiderRepository riderRepository;
+    private final DispatchOfferRepository dispatchOfferRepository;
 
     public RiderSearchService(
             StringRedisTemplate stringRedisTemplate,
-            RiderRepository riderRepository
+            RiderRepository riderRepository,
+            DispatchOfferRepository dispatchOfferRepository
     ) {
         this.stringRedisTemplate = stringRedisTemplate;
         this.riderRepository = riderRepository;
+        this.dispatchOfferRepository = dispatchOfferRepository;
     }
 
     /**
@@ -221,7 +226,18 @@ public class RiderSearchService {
             ridersById.put(rider.getId(), rider);
         }
 
-        // Preserve Redis ascending distance ordering while filtering by DB eligibility and capacity
+        // Batch-fetch unexpired pending offer counts in ONE query (zero N+1) so effective capacity is:
+        // capacity - activeOrders - unexpiredPendingOffers
+        List<RiderPendingOfferCount> pendingCounts =
+                dispatchOfferRepository.countUnexpiredPendingOffersByRiderIds(candidateIds, java.time.Instant.now());
+        Map<UUID, Long> pendingByRiderId = new HashMap<>();
+        if (pendingCounts != null) {
+            for (RiderPendingOfferCount row : pendingCounts) {
+                pendingByRiderId.put(row.getRiderId(), row.getPendingCount());
+            }
+        }
+
+        // Preserve Redis ascending distance ordering while filtering by DB eligibility and effective capacity
         for (Candidate candidate : activeLocationCandidates) {
             Rider rider = ridersById.get(candidate.riderId());
             if (rider == null) {
@@ -230,15 +246,16 @@ public class RiderSearchService {
             if (!rider.getUser().isEnabled() || !rider.isActive()) {
                 continue;
             }
-            int availableCapacity = rider.getAvailableCapacity();
-            if (availableCapacity <= 0) {
+            long pendingOffers = pendingByRiderId.getOrDefault(rider.getId(), 0L);
+            long effectiveCapacity = rider.getAvailableCapacity() - pendingOffers;
+            if (effectiveCapacity <= 0) {
                 continue;
             }
 
             eligible.add(new NearbyRiderResponse(
                     rider.getId(),
                     candidate.distanceMeters(),
-                    availableCapacity
+                    (int) effectiveCapacity
             ));
             if (eligible.size() >= limit) {
                 break;

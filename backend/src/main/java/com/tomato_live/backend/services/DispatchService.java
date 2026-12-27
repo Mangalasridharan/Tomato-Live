@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -183,25 +184,23 @@ public class DispatchService {
         }
 
         // 2. Search Redis GEO using RESTAURANT coordinates (outside any DB lock/transaction).
-        //    Expand candidate window before reusing a previously offered rider when fresh riders exist.
-        NearbyRiderResponse selected = findBestCandidate(
+        //    Return ranked eligible candidates preferring riders not yet offered this order.
+        List<NearbyRiderResponse> rankedCandidates = findRankedCandidates(
                 snapshot.restaurantLat(),
                 snapshot.restaurantLng(),
                 searchRadiusKm,
                 snapshot.previouslyOfferedRiderIds()
         );
 
-        // 3. Reacquire DB locks (Order -> Rider), verify generation, and persist offer or retry outbox
+        // 3. Reacquire DB locks (Order -> Rider), verify generation & authoritative effective capacity:
+        //    effectiveCapacity = capacity - activeOrders - unexpiredPendingOffers.
+        //    If a candidate lost effective capacity concurrently, try the next nearest candidate promptly.
         try {
             writeTx.executeWithoutResult(status -> {
                 Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
                 if (order == null || order.getStatus() != OrderStatus.READY || order.getAssignedRider() != null) {
                     return;
                 }
-                // Generation check under the order row lock:
-                // - Duplicate delivery of the same generation sees the bumped generation and exits harmlessly.
-                // - A legitimate successor retry (gen + 1) is ALWAYS allowed even while predecessor (gen)
-                //   has not yet been marked publishedAt by OutboxPublisher.
                 if (event.generation() > 0 && order.getDispatchGeneration() != event.generation()) {
                     return;
                 }
@@ -211,14 +210,33 @@ public class DispatchService {
 
                 Instant now = Instant.now();
 
-                if (selected == null) {
+                if (rankedCandidates.isEmpty()) {
                     scheduleRetry(order, searchRadiusKm, event.retryCount(), now);
+                    log.info("dispatch outcome=retry_scheduled reason=no_eligible_rider orderId={} generation={} retryCount={} nextGeneration={} thread={}",
+                            orderId, event.generation(), event.retryCount(), order.getDispatchGeneration(), Thread.currentThread().getName());
                     return;
                 }
 
-                Rider rider = riderRepository.findByIdForUpdate(selected.riderId()).orElse(null);
-                if (rider == null || !rider.getUser().isEnabled() || !rider.isActive() || rider.getAvailableCapacity() <= 0) {
+                NearbyRiderResponse selected = null;
+                Rider lockedRider = null;
+                for (NearbyRiderResponse candidate : rankedCandidates) {
+                    Rider rider = riderRepository.findByIdForUpdate(candidate.riderId()).orElse(null);
+                    if (rider == null || !rider.getUser().isEnabled() || !rider.isActive()) {
+                        continue;
+                    }
+                    long unexpiredPending = dispatchOfferRepository.countUnexpiredPendingOffersForRider(rider.getId(), now);
+                    long effectiveCapacity = rider.getAvailableCapacity() - unexpiredPending;
+                    if (effectiveCapacity > 0) {
+                        selected = candidate;
+                        lockedRider = rider;
+                        break;
+                    }
+                }
+
+                if (selected == null || lockedRider == null) {
                     scheduleRetry(order, searchRadiusKm, event.retryCount(), now);
+                    log.info("dispatch outcome=retry_scheduled reason=no_effective_capacity orderId={} candidatesChecked={} generation={} retryCount={} nextGeneration={} thread={}",
+                            orderId, rankedCandidates.size(), event.generation(), event.retryCount(), order.getDispatchGeneration(), Thread.currentThread().getName());
                     return;
                 }
 
@@ -228,7 +246,7 @@ public class DispatchService {
                 // Do NOT assign rider or increment activeOrders here (occurs in M4-B acceptance)
                 DispatchOffer offer = dispatchOfferRepository.save(DispatchOffer.builder()
                         .order(order)
-                        .rider(rider)
+                        .rider(lockedRider)
                         .status(OfferStatus.PENDING)
                         .attemptNumber(nextAttempt)
                         .distanceMeters(selected.distanceMeters())
@@ -238,6 +256,9 @@ public class DispatchService {
 
                 order.setDispatchStatus(DispatchStatus.OFFER_PENDING);
                 orderRepository.save(order);
+
+                log.info("dispatch outcome=offer_created orderId={} offerId={} riderId={} attempt={} generation={} retryCount={} thread={}",
+                        orderId, offer.getId(), lockedRider.getId(), nextAttempt, order.getDispatchGeneration(), event.retryCount(), Thread.currentThread().getName());
 
                 // Persist expiry outbox event in the same transaction so scheduling cannot be lost
                 DispatchEvent expiryEvent = new DispatchEvent(
@@ -339,6 +360,8 @@ public class DispatchService {
             if (order.getStatus() == OrderStatus.READY && order.getAssignedRider() == null) {
                 recordNextDispatchAttempt(order, initialRadiusKm, 0, 0L, now);
             }
+            log.info("dispatch outcome=offer_expired orderId={} offerId={} generation={} orderStatus={} thread={}",
+                    orderId, offerId, order.getDispatchGeneration(), order.getStatus(), Thread.currentThread().getName());
         });
     }
 
@@ -369,15 +392,13 @@ public class DispatchService {
         return initialRadiusKm;
     }
 
-    private NearbyRiderResponse findBestCandidate(
+    private List<NearbyRiderResponse> findRankedCandidates(
             double restaurantLat,
             double restaurantLng,
             double searchRadiusKm,
             Set<UUID> previouslyOfferedRiderIds
     ) {
         int searchLimit = INITIAL_CANDIDATE_SEARCH_LIMIT;
-        NearbyRiderResponse fallbackCandidate = null;
-
         while (true) {
             List<NearbyRiderResponse> candidates = riderSearchService.findNearbyEligibleRiders(
                     restaurantLat,
@@ -386,21 +407,24 @@ public class DispatchService {
                     searchLimit
             );
             if (candidates == null || candidates.isEmpty()) {
-                return null;
+                return List.of();
             }
 
-            if (fallbackCandidate == null) {
-                fallbackCandidate = candidates.get(0);
-            }
-
+            List<NearbyRiderResponse> fresh = new ArrayList<>();
+            List<NearbyRiderResponse> reused = new ArrayList<>();
             for (NearbyRiderResponse candidate : candidates) {
                 if (!previouslyOfferedRiderIds.contains(candidate.riderId())) {
-                    return candidate;
+                    fresh.add(candidate);
+                } else {
+                    reused.add(candidate);
                 }
             }
 
-            if (candidates.size() < searchLimit || searchLimit >= MAX_CANDIDATE_SEARCH_LIMIT) {
-                return fallbackCandidate;
+            if (!fresh.isEmpty() || candidates.size() < searchLimit || searchLimit >= MAX_CANDIDATE_SEARCH_LIMIT) {
+                List<NearbyRiderResponse> ranked = new ArrayList<>(fresh.size() + reused.size());
+                ranked.addAll(fresh);
+                ranked.addAll(reused);
+                return ranked;
             }
             searchLimit = Math.min(searchLimit * 2, MAX_CANDIDATE_SEARCH_LIMIT);
         }

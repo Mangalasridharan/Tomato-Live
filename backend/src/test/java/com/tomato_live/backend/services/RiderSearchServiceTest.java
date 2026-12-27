@@ -4,6 +4,7 @@ import com.tomato_live.backend.dto.NearbyRiderResponse;
 import com.tomato_live.backend.models.Rider;
 import com.tomato_live.backend.models.User;
 import com.tomato_live.backend.models.UserRole;
+import com.tomato_live.backend.repositories.DispatchOfferRepository;
 import com.tomato_live.backend.repositories.RiderRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,13 +47,17 @@ class RiderSearchServiceTest {
     @Mock
     private RiderRepository riderRepository;
 
+    @Mock
+    private DispatchOfferRepository dispatchOfferRepository;
+
     private RiderSearchService searchService;
 
     @BeforeEach
     void setUp() {
-        searchService = new RiderSearchService(stringRedisTemplate, riderRepository);
+        searchService = new RiderSearchService(stringRedisTemplate, riderRepository, dispatchOfferRepository);
         lenient().when(stringRedisTemplate.opsForGeo()).thenReturn(geoOperations);
         lenient().when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
+        lenient().when(dispatchOfferRepository.countUnexpiredPendingOffersByRiderIds(any(), any())).thenReturn(List.of());
     }
 
     private GeoResult<GeoLocation<String>> geoResult(UUID riderId, double meters) {

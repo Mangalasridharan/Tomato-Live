@@ -1,19 +1,19 @@
 ﻿# Tomato Live | Initial audit
 
-Updated 27 December 2026, 10:18 IST. Official brief reconciled against initial audit of e661a28 including untracked work. Deadline 27 December, 23:59 IST. **Submission blocked.**
+Updated 27 December 2026, 11:34 IST. Official brief reconciled against initial audit of e661a28 including untracked work. Deadline 27 December, 23:59 IST. **Release verification pending.**
 
-Current milestone is live AI recovery and dispatch load testing. Base checklist **84.38%**. Mandatory M1–M7 **86.31%** (3625 over 42 checks). Verified **28/48 base checks**, **0/7 whole groups**, **10/10 routes exercised live**. Weighted readiness **85.83/100** is a local estimate.
+Current milestone is live release verification. Base checklist **85.94%**. Mandatory M1–M7 **88.10%** (3700 over 42 checks). Verified **31/48 base checks**, **0/7 whole groups**, **10/10 routes exercised live** on earlier builds. Weighted readiness **87.92/100** is a local estimate.
 
 ~~~text
-Mandatory M1–M7        [█████████████████░░░] 86.31%
-Weighted readiness     [█████████████████░░░] 85.83%
+Mandatory M1–M7        [██████████████████░░] 88.10%
+Weighted readiness     [██████████████████░░] 87.92%
 Authentication         [██████████░░░░░░░░░░] 50.00%
 Orders                 [███████████████████░] 95.83%
 Rider location         [██████████████████░░] 87.50%
-Dispatch               [██████████████████░░] 87.50%
+Dispatch               [███████████████████░] 95.83%
 Tracking               [███████████████████░] 95.83%
 Payments               [███████████████████░] 95.83%
-AI support             [██████████████████░░] 91.67%
+AI support             [███████████████████░] 95.83%
 Engineering            [██████████████░░░░░░] 70.83%
 Deployment evidence    [████████████████████] 100.00%
 ~~~
@@ -27,16 +27,37 @@ Six equally weighted checks per row. N = NOT_STARTED (0), P = IN_PROGRESS (25), 
 | M1 API and auth | 5.000 / 10 | IN_PROGRESS | I BCrypt login and JWT filter, T role checks, P blank input checks, P controller errors, P ADMIN blocked but public profile provisioning incomplete, V public /docs and generated spec |
 | M2 Orders | 14.375 / 15 | TESTED | V creation and pricing, V scoped retrieval, V transitions, T cancellation, V scoped replay, V concurrent equivalent requests |
 | M3 Location | 8.750 / 10 | TESTED | V location write, T coordinate validation, V GEO lookup, T presence expiry, T account filtering (unit), V capacity filtering |
-| M4 Dispatch | 17.500 / 20 | TESTED | V READY worker wiring, V nearest selection, T offer listing and timestamps, V expiry and retry, T acceptance and capacity, T duplicate and late handling |
+| M4 Dispatch | 19.167 / 20 | TESTED | V READY worker wiring, V nearest selection, T offer listing and timestamps, V expiry and retry, V acceptance and capacity, V duplicate and late handling. Assignment latency remains a release risk |
 | M5 Tracking | 14.375 / 15 | TESTED | V protection, V status, V assignment, V position, V ETA, T cleanup |
 | M6 Payments | 9.583 / 10 | TESTED | V signature, V freshness, V amount, V duplicate handling, T atomic update, V paid gate |
-| M7 Support | 9.167 / 10 | TESTED | V ask route, V tool protocol via local Spring AI and real Gemini, V customer isolation, V whereabouts routing and status, T delay explanation, T operational classification. AWS retest pending |
+| M7 Support | 9.583 / 10 | TESTED | V ask route, V Gemini tool calls on EC2, V customer isolation, V status, V payment delay explanation, T broader operational classification |
 | Engineering | 7.083 / 10 | IN_PROGRESS | V actors, T targeted unit tests, P public repository confirmed, unlock time pending, V live HTTPS service, T Compose environment with synthetic credentials, I deployment runbook |
 
-G1 race integration tests and G2 moving-rider simulator both NOT_STARTED. Recommended, excluded as standalone mandatory checks. Bonus **0/+30** across live batching, surge and rate limiting. See [requirements](REQUIREMENTS.md). GitHub reports public visibility and creation on 24 December 2026 at 21:09:02 IST. Compare with the official unlock timestamp.
+G1 dispatch integration tests TESTED locally. G2 moving-rider simulator TESTED with reporting gaps below. Recommended, excluded as standalone mandatory checks. Bonus **0/+30** across live batching, surge and rate limiting. See [requirements](REQUIREMENTS.md). GitHub reports public visibility and creation on 24 December 2026 at 21:09:02 IST. Compare with the official unlock timestamp.
 
 ## Evidence and limitations
 
+- 27 December 11:34 IST. Local retest supersedes the earlier delivery and offer concentration results. 107 targeted tests passed including 16 integration tests, zero skips. Seed 42, separate areas on one isolated Compose stack, compressed trips. Independent timer matched all simulator snapshots. All 820 delivered, eight replay checks passed, zero HTTP errors, eight SQL violation counts zero, peak active deliveries and peak overlapping offers each two, zero PostgreSQL deadlocks. EC2 checkout 71da01c, five services running, local changes absent from checkout.
+
+| Run | Created / READY / assigned / delivered at cutoff | Final delivered | DB READY to assignment p95 |
+|---|---|---|---|
+| Smoke 845cca4b (30 s) | 20 / 20 / 20 / 16 | 20/20 | 1.76 s |
+| Competition 2bdaed97 (120 s) | 298 / 287 / 279 / 264 | 300/300 | 5.33 s |
+| Hotspot 62f51190 (120 s) | 299 / 290 / 284 / 263 | 300/300 | 5.93 s |
+| Standard c77da5ca (120 s) | 199 / 197 / 192 / 180 | 200/200 | 3.73 s |
+
+- 27 December 11:18 IST. Local Maven 103 targeted tests passed including 12 dispatch integration tests, zero skips. Local Compose, seed 42, sequential profiles in separate geographic areas, common infrastructure, compressed delivery times. Independent client timer from first order, 120 seconds except smoke at 30. Database p95 covers assigned orders only. AWS unchanged.
+
+| Run | Created / READY / assigned / delivered at cutoff | Final delivered | DB READY to assignment p95 |
+|---|---|---|---|
+| Smoke 4f98c647 | 20 / 20 / 19 / 16 | 20/20 | 1.82 s |
+| Competition 7e3712f2 | 298 / 291 / 252 / 234 | 300/300 | 65.30 s |
+| Hotspot f7a3d8c8 | 297 / 292 / 86 / 80 | 152/300 | 129.76 s |
+| Standard 5bf20c49 | 200 / 195 / 193 / 179 | 199/200 | 3.55 s |
+
+- All eight SQL violation counts zero. Peak concurrent assignments reconstructed from timestamps was two. Final DB totals 671 delivered, one picked up, 148 READY. First offer creation p95 under 1.1 seconds for every profile. Estimated peak overlapping offers per rider reached 10 in competition and 85 in hotspot. Only 17 riders accepted hotspot orders. Simulator returned success on all runs despite incomplete work and a delivery 500.
+- 27 December 10:53 IST. Local Maven 101 targeted tests passed including ten PostgreSQL 17, Redis 7 and RabbitMQ integration tests. Ten passed again in isolation. Zero skips. Four listener threads created five offers each. Twenty distinct orders all targeted one rider. No proof of sustained assignment throughput. AWS unchanged.
+- 27 December 10:41 IST. EC2 checkout 71da01c, Gemini 3.5 Flash-Lite. Public health, docs and spec 200. One synthetic unpaid order, all five owner questions 200 with expected tools, no fallback and null ETA fields. Payment pending accurately explained. Cross-customer 403. Order cancelled successfully. Synthetic actors remain.
 - 27 December 10:18 IST. 91 targeted tests passed. Fresh local Compose, real Gemini and signed mock payment. Five AI responses, correct tools, zero fallbacks, other customer 403. Both ETA fields null before restaurant acceptance and READY without rider, populated at ACCEPTED (1524 seconds). Health, Swagger and spec 200. Supersedes previous support ETA finding. Production unchanged.
 - 27 December 10:14 IST. 90 targeted tests passed. Isolated Compose and real Gemini, two fresh PLACED orders. Both whereabouts questions selected getOrderStatus. ETA and delay selected matching tools. Four owner calls succeeded without fallback, other customer 403. Health and both docs routes 200. Separate no-key and AI-disabled backend containers each reported UP. ETA field inconsistency remains. AWS unchanged.
 - 23:17 IST. 85 targeted tests passed. Fresh local Compose startup, health, docs and spec passed. Seven owner calls used Gemini across two PLACED orders, with all five tools observed. Both cross-customer requests returned 403. Both Where is my order? prompts routed to DELIVERY_ESTIMATE with ETA only. Explicit status and delay prompts correctly surfaced pending payment. Production unchanged. Guard startup without a key remains unverified here.
@@ -83,10 +104,16 @@ G1 race integration tests and G2 moving-rider simulator both NOT_STARTED. Recomm
 
 ## Review findings
 
+27 December 11:19 IST. Public HTTPS GETs to /actuator/health, /docs and /v3/api-docs returned 200. All ten required paths appeared in the spec. No live load or deployed revision check in this probe.
+
 Java paths relative to backend/src/main/java/com/tomato_live/backend. F denotes frontend. References to empty controllers identify missing implementations. Confirmed unless labeled risk.
 
 | Severity | Evidence | Impact and simplest correction | Blocks submission |
 |---|---|---|---|
+| Resolved locally | services/OrderService.java:260–275, services/DispatchService.java:222–244 | Rider locked before ownership read on delivery. Pending offers included in capacity. Delivery races passed and all orders completed | Retest on EC2 |
+| MEDIUM risk | services/DispatchService.java:211–244 | Different distance rankings can lock riders in opposing orders. Lock one candidate per transaction or skip locked rows. Timestamp offers after acquiring locks so waits do not shorten the 30-second window | No deadlocks observed |
+| Resolved locally | simulator/main.py:71–149, simulator/riders.py:175–202 | Independent timer and task failure handling added. Temporary capacity skips are reconsidered | No |
+| Resolved | DispatchConcurrencyIntegrationTest.java:55–119, DispatchOfferConcurrencyIntegrationTest.java:42–44,444–506, DispatchWorkerIntegrationTest.java:40–99 | Futures awaited, PostgreSQL lock wait across expiry exercised, duplicate broker messages and DLQ checked | No |
 | Resolved | services/OrderSupportDataService.java:164–186, services/OrderSupportTools.java:102–104 | Support ETA fields and answers agree across pending, paid, accepted and waiting-for-rider states in local HTTP testing | No |
 | MEDIUM | controllers/EvaluationController.java:32–34, controllers/UserController.java:45–47 | Actor validation uses a different error body. Standardize malformed JSON, service and security errors while preserving root success JSON | M1 gap, no actor success blocker |
 | HIGH | services/UserService.java:33–51, config/SecurityConfig.java:36–38 | ADMIN now rejected before save. Public rider and restaurant signup creates only a user. Require owned profiles before operations and provision them transactionally | Yes for operational access |
@@ -112,8 +139,8 @@ Java paths relative to backend/src/main/java/com/tomato_live/backend. F denotes 
 
 ## Next three actions
 
-1. Commit Gemini integration including guard, test and spring.factories. Configure Gemini on EC2 privately and retest public support. Confirm brief unlock time.
-2. Isolate synthetic fixtures for the simulator. One assigned READY test order remains from an early acceptance. Do not count that rider as available.
-3. Add persistent PostgreSQL race tests including cancellation and expiry. Run the 100-rider, 300-order simulation.
+1. Review and commit the tested backend, deployment settings, tests and simulator. Confirm repository creation followed brief unlock.
+2. Deploy the tested revision and verify public docs, evaluator hooks, order lifecycle, tracking and Gemini with isolated fixtures.
+3. Run a controlled EC2 rehearsal with isolated data, observe the 120-second cutoff and check SQL invariants before submission.
 
 Remaining work includes fresh-clone setup and walkthrough rehearsal. Defer catalogue polish, optional dashboards and bonuses.

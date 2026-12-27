@@ -23,24 +23,58 @@ public class DispatchWorker {
         this.objectMapper = objectMapper;
     }
 
-    @RabbitListener(queues = RabbitMQConfig.ORDER_DISPATCH_QUEUE)
+    @RabbitListener(
+            id = "orderDispatchListener",
+            queues = RabbitMQConfig.ORDER_DISPATCH_QUEUE,
+            concurrency = "${app.dispatch.worker-concurrency:4-6}"
+    )
     public void onOrderDispatch(String payload) {
         DispatchEvent event = parseEvent(payload);
         if (event == null || event.orderId() == null) {
-            log.warn("Ignoring malformed order dispatch message");
+            log.warn("dispatch_worker outcome=malformed_message queue={} thread={}",
+                    RabbitMQConfig.ORDER_DISPATCH_QUEUE, Thread.currentThread().getName());
             return;
         }
-        dispatchService.processDispatch(event);
+        long startNanos = System.nanoTime();
+        try {
+            dispatchService.processDispatch(event);
+            long durationMs = (System.nanoTime() - startNanos) / 1_000_000L;
+            log.debug("dispatch_worker outcome=processed orderId={} generation={} retryCount={} durationMs={} thread={}",
+                    event.orderId(), event.generation(), event.retryCount(), durationMs, Thread.currentThread().getName());
+        } catch (RuntimeException ex) {
+            long durationMs = (System.nanoTime() - startNanos) / 1_000_000L;
+            log.warn("dispatch_worker outcome=failed orderId={} generation={} retryCount={} durationMs={} thread={} error={}",
+                    event.orderId(), event.generation(), event.retryCount(), durationMs,
+                    Thread.currentThread().getName(), ex.getClass().getSimpleName());
+            throw ex;
+        }
     }
 
-    @RabbitListener(queues = RabbitMQConfig.OFFER_EXPIRY_QUEUE)
+    @RabbitListener(
+            id = "offerExpiryListener",
+            queues = RabbitMQConfig.OFFER_EXPIRY_QUEUE,
+            concurrency = "${app.dispatch.expiry-concurrency:1-2}"
+    )
     public void onOfferExpiry(String payload) {
         DispatchEvent event = parseEvent(payload);
         if (event == null || event.offerId() == null) {
-            log.warn("Ignoring malformed offer expiry message");
+            log.warn("dispatch_expiry outcome=malformed_message queue={} thread={}",
+                    RabbitMQConfig.OFFER_EXPIRY_QUEUE, Thread.currentThread().getName());
             return;
         }
-        dispatchService.processExpiry(event.offerId());
+        long startNanos = System.nanoTime();
+        try {
+            dispatchService.processExpiry(event.offerId());
+            long durationMs = (System.nanoTime() - startNanos) / 1_000_000L;
+            log.debug("dispatch_expiry outcome=processed orderId={} offerId={} generation={} durationMs={} thread={}",
+                    event.orderId(), event.offerId(), event.generation(), durationMs, Thread.currentThread().getName());
+        } catch (RuntimeException ex) {
+            long durationMs = (System.nanoTime() - startNanos) / 1_000_000L;
+            log.warn("dispatch_expiry outcome=failed orderId={} offerId={} generation={} durationMs={} thread={} error={}",
+                    event.orderId(), event.offerId(), event.generation(), durationMs,
+                    Thread.currentThread().getName(), ex.getClass().getSimpleName());
+            throw ex;
+        }
     }
 
     private DispatchEvent parseEvent(String payload) {
